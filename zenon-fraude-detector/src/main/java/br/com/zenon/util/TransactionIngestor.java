@@ -4,12 +4,14 @@ import br.com.zenon.model.Transaction;
 import br.com.zenon.model.TransactionType;
 
 import java.io.BufferedReader;
-import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 public class TransactionIngestor {
 
@@ -21,20 +23,22 @@ public class TransactionIngestor {
 
     // funcao que vai receber um nome de arquivo e vai retornar uma lista de transactions
 
-    public List<Transaction> fileProcessor(String filePath) throws IOException{
+    public List<Transaction> fileProcessor(String filePath) throws IOException {
 
-        List<Transaction> transactions = new ArrayList<>();
+        List<Transaction> fraudTransactions = new ArrayList<>();
         long lineCounter = 1;
 
         try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
             reader.readLine(); // pula o cabeçalho
             String line;
+            FraudAnalyzer fraudAnalyzer = new FraudAnalyzer();
 
             // loop para processar cada registro criando uma transaction
-            while ((line = reader.readLine()) != null && lineCounter <= 1000) {
+            while ((line = reader.readLine()) != null && lineCounter <= 50000) {
                 String[] parts = line.split(",");
-                if (transactionValidator(parts)) {
-                    Transaction transaction = new Transaction(
+
+                if (fraudAnalyzer.isFraud(parts)) {
+                    fraudTransactions.add(new Transaction(
                             Integer.parseInt(parts[0]),
                             TransactionType.valueOf(parts[1]),
                             new BigDecimal(parts[2]),
@@ -44,46 +48,51 @@ public class TransactionIngestor {
                             parts[6],
                             new BigDecimal(parts[7]),
                             new BigDecimal(parts[8]),
-                            parts[9].equals("1"),
+                            true,
                             parts[10].equals("1")
-                    );
-                    transactions.add(transaction);
-                    lineCounter++;
-                } else {
-                    invalidTransactions.add(line);
+                    ));
                 }
+
+                lineCounter++;
             }
-        } catch(Exception e) {
+        } catch (Exception e) {
             e.printStackTrace();
         }
-        return transactions;
-    }
 
-    public boolean transactionValidator(String[] parts) {
+        // imprima as 3 fraudes de maior valor
+        System.out.println("1. Total de Fraudes: " + fraudTransactions.size());
 
-        try {
-            // verifica se tem valores nulos no parts array
-            if (parts.length < 11) return false;
-            for (String part : parts) {
-                if (part == null || part.isBlank()) return false;
-            }
+        System.out.println("2. Top 3 Fraudes de Maior Valor:");
+        fraudTransactions.stream()
+                .sorted((a, b) -> b.amount().compareTo(a.amount()))
+                .limit(3)
+                .forEach(t -> System.out.printf(Locale.US, "%.2f%n", t.amount()));
 
-            // step deve ser maior que 0
-            if (Integer.parseInt(parts[0]) <= 0) return false;
+        // Obter apenas os nomes dos clientes de origem (nameOrig) e gerar lista sem repeticoes com os 5 maiores clientes suspeitos
+        System.out.println("3. Clientes Suspeitos:");
+        fraudTransactions.stream()
+                .collect(Collectors.groupingBy(Transaction::nameOrig,
+                        Collectors.reducing(BigDecimal.ZERO, Transaction::amount, BigDecimal::add)))
+                .entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .limit(5)
+                .forEach(e -> System.out.println(e.getKey()));
 
-            // os outros numeros nao podem ser negativos mas podem ser 0
-            int[] numericIndices = {2, 4, 5, 7, 8};
-            for (int i : numericIndices) {
-                if (new BigDecimal(parts[i]).compareTo(BigDecimal.ZERO) < 0) return false;
-            }
+        // Calcule o prejuizo total causado pelas fraudes (soma dos amount)
+        BigDecimal prejuizoTotal = fraudTransactions.stream()
+                .map(Transaction::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        System.out.printf(Locale.US, "4. Prejuízo Total: %.2f%n", prejuizoTotal);
 
-            // o campo categoria deve ter um dos valores previstos no enum TransactionType
-            TransactionType.valueOf(parts[1]);
+        // Conte quantas fraudes ocorreram por tipo de transacao
+        System.out.println("5. Fraudes por Tipo:");
+        fraudTransactions.stream()
+                .collect(Collectors.groupingBy(Transaction::type, Collectors.counting()))
+                .entrySet().stream()
+                .sorted(Map.Entry.<TransactionType, Long>comparingByValue().reversed())
+                .forEach(e -> System.out.println(" - " + e.getKey() + ": " + e.getValue()));
 
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+        return fraudTransactions;
     }
 
 }
