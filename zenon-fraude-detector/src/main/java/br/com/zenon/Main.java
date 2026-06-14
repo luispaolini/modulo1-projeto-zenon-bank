@@ -15,11 +15,21 @@ public class Main {
     public static void main(String[] args) throws IOException {
 
         // ler arquivo de dados disponivel na pasta data
-        String filePath = "src/main/java/br/com/zenon/data/PS_20174392719_1491204439457_log.csv";
+        String filePath = "src/main/java/br/com/zenon/data/paysim_with_bad_data.txt";
         TransactionIngestor transactionIngestor = new TransactionIngestor();
         List<Transaction> transactions = transactionIngestor.fileProcessor(filePath);
 
-        // imprimir as transacoes no formato campo: valor, campo: valor
+        List<String> invalidTransactions = transactionIngestor.getInvalidTransactions();
+
+        // imprimir transacoes invalidas e quantidade
+        System.out.println("=== TRANSAÇÕES INVÁLIDAS ===");
+        System.out.println("Quantidade: " + invalidTransactions.size());
+        for (String linha : invalidTransactions) {
+            System.out.println("Erro:" + linha);
+        }
+
+        // imprimir transacoes validas
+        System.out.println("=== TRANSAÇÕES VÁLIDAS ===");
         int counter = 1;
         for (Transaction t : transactions) {
             System.out.println("Transação " + counter + ": ");
@@ -33,5 +43,7 @@ public class Main {
             );
             counter++;
         }
+
+
     }
 }
